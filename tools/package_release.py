@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Package tracked deployment sources and the tested image for offline use."""
 import hashlib
+import json
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
 import zipfile
 
 from check_publish import ROOT, findings
@@ -13,6 +15,34 @@ from check_publish import ROOT, findings
 def digest(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def check_preview_image(image, version):
+    # Never install a preview archive that also replaces a stable image tag.
+    expected = "localaudio-ningq:" + version
+    try:
+        with tarfile.open(image, "r:gz") as archive:
+            item = archive.getmember("manifest.json")
+            if not item.isfile() or item.size > 1024 * 1024:
+                raise ValueError("Invalid preview manifest")
+            with archive.extractfile(item) as raw:
+                entry, = json.load(raw)
+            if entry["RepoTags"] != [expected]:
+                raise ValueError("Preview archive must contain only " + expected)
+            path = entry["Config"]
+            if not re.fullmatch(r"(?:blobs/sha256/[a-f0-9]{64}|[a-f0-9]{64}\.json)", path):
+                raise ValueError("Invalid preview config reference")
+            item = archive.getmember(path)
+            if not item.isfile() or item.size > 1024 * 1024:
+                raise ValueError("Invalid preview config")
+            with archive.extractfile(item) as raw:
+                cfg = json.load(raw)
+            if (cfg["os"], cfg["architecture"]) != ("linux", "amd64"):
+                raise ValueError("The preview ZIP requires a Linux amd64 image")
+            if cfg["config"]["Labels"].get("org.opencontainers.image.version") != version:
+                raise ValueError("Image and release version differ")
+    except (tarfile.TarError, KeyError, TypeError, OSError) as error:
+        raise ValueError("Invalid preview Docker archive") from error
 
 
 def package(image, output):
@@ -24,8 +54,10 @@ def package(image, output):
     if not image.is_file() or image.is_symlink():
         raise ValueError('A regular tested image archive is required')
     version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
-    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-preview\.[1-9][0-9]*)?', version):
         raise ValueError('Invalid release version')
+    if '-preview.' in version:
+        check_preview_image(image, version)
     raw = subprocess.check_output(['git', 'ls-files', '--cached', '-z'], cwd=ROOT)
     sources = sorted({item.decode('utf-8') for item in raw.split(b'\0') if item})
     if not sources or not {'compose.yaml', '.env.example', 'scripts/deploy.sh', 'VERSION'} <= set(sources):
@@ -41,7 +73,7 @@ def package(image, output):
     archive = output / 'LocalAudio-Server.zip'
     if archive.exists() or (output / 'SHA256SUMS.txt').exists():
         raise ValueError('A fresh release output directory is required')
-    prefix = 'LocalAudio-Server/'
+    prefix = ('LocalAudio-Server-' + version + '/') if '-preview.' in version else 'LocalAudio-Server/'
     with zipfile.ZipFile(archive, 'x', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
         for relative, content in snapshots.items():
             bundle.writestr(prefix + relative, content)

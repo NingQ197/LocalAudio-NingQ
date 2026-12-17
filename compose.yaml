@@ -1,7 +1,8 @@
-name: localaudio-ningq
+name: localaudio-ningq-preview
 services:
   turn:
-    image: localaudio-ningq:local
+    image: localaudio-ningq:2.1.1-preview.1
+    pull_policy: never
     build:
       context: ./server
     restart: unless-stopped
@@ -12,6 +13,15 @@ services:
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,mode=1777,size=16m
     env_file: .env
+    # Match the container's listeners and worker budget to the same resolved
+    # inputs used by Compose, including explicit shell overrides.
+    environment:
+      TURN_CPU_LIMIT: "${TURN_CPU_LIMIT:-2.0}"
+      TURN_PORT: "${TURN_PORT:-21113}"
+      TURN_MIN_PORT: "${TURN_MIN_PORT:-49160}"
+      TURN_MAX_PORT: "${TURN_MAX_PORT:-49200}"
+      TURN_TLS_PORT: "${TURN_TLS_PORT:-5349}"
+      TURN_TLS_PUBLIC_PORT: "${TURN_TLS_PUBLIC_PORT:-5349}"
     ports:
       - "${TURN_PUBLIC_BIND_IP:-0.0.0.0}:${TURN_PORT:-21113}:${TURN_PORT:-21113}/udp"
       - "${TURN_PUBLIC_BIND_IP:-0.0.0.0}:${TURN_PORT:-21113}:${TURN_PORT:-21113}/tcp"

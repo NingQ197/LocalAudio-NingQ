@@ -72,6 +72,23 @@ number TURN_USER_QUOTA "$quota" 1 10000
 number TURN_TOTAL_QUOTA "$total" 1 100000
 number TURN_MAX_BPS "$max_bps" 10000 999999999
 number TURN_BPS_CAPACITY "$capacity" 10000 999999999
+# coturn 4.18 uses the host's online CPU count for both relay and auth
+# pools. A CPU quota doesn't change sysconf(); on large hosts the default
+# pools can even outgrow Compose's 150-PID limit. Round fractional quotas
+# up, reserving room for auth (1 + CPUs/2), control and health processes.
+cpu_limit=${TURN_CPU_LIMIT:-2.0}
+case "$cpu_limit" in *[!0-9.]*) fail 'TURN_CPU_LIMIT must be a positive decimal';; esac
+workers=$(awk -v n="$cpu_limit" 'BEGIN {
+  if (n !~ /^([0-9]+([.][0-9]*)?|[.][0-9]+)$/ || n+0<=0) exit 1
+  if (n+0>=64) print 64; else print int(n)+(n+0>int(n))
+}') || fail 'TURN_CPU_LIMIT must be a positive decimal'
+# coturn enforces a minimum CPU count of two; set the relay pool explicitly
+# as well so a single-core relay still starts just one media worker.
+if [ "${TURN_TLS_ENABLE:-0}" = 1 ]; then
+  public_tls=${TURN_TLS_PUBLIC_PORT:-5349}
+  number TURN_TLS_PUBLIC_PORT "$public_tls" 1 65535
+  [ "$public_tls" != "$port" ] || fail 'TURN_TLS_PUBLIC_PORT conflicts with the public TURN TCP port'
+fi
 # Select an actual local interface address, never a wildcard relay address.
 # A wildcard public/private mapping turns same-server relay peers into 0.0.0.0.
 local_addresses=$(hostname -I 2>/dev/null) || fail 'local interface discovery failed'
@@ -116,6 +133,7 @@ config=$runtime/turnserver.conf
   # permits same-container allocations without allowing another ULA/private IP.
   printf 'fingerprint\nno-multicast-peers\nno-tcp-relay\nno-auth-pings\nstale-nonce=600\nmax-allocate-lifetime=3600\nmax-allocate-timeout=30\n'
   printf 'user-quota=%s\ntotal-quota=%s\nmax-bps=%s\nbps-capacity=%s\n' "$quota" "$total" "$max_bps" "$capacity"
+  printf 'cpus=%s\nrelay-threads=%s\n' "$workers" "$workers"
   printf 'log-file=stdout\nsimple-log\npidfile=%s/turnserver.pid\n' "$runtime"
   cat /opt/ts3-relay/denied-peers.conf
 } >"$config"
@@ -172,6 +190,8 @@ chmod 600 "$config"
 # Do not log the config: it contains a credential secret.
 if [ "${1:-}" = '--validate-only' ]; then
   printf 'TURN configuration valid; authentication=%s; TLS=%s; IP mode=%s; relay range=%s-%s\n' "$mode" "${TURN_TLS_ENABLE:-0}" "$ip_mode" "$min" "$max"
+  printf 'Relay workers: %s; user/total quotas: %s/%s; bandwidth: %s full reservations at %s B/s, %s B/s left over.\n' \
+    "$workers" "$quota" "$total" "$((capacity/max_bps))" "$max_bps" "$((capacity%max_bps))"
   exit 0
 fi
 exec /usr/bin/turnserver -c "$config"

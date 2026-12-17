@@ -10,4 +10,4 @@ networks:
     enable_ipv6: true
     ipam:
       config:
-        - subnet: "${TURN_DOCKER_IPV6_SUBNET:-fd42:2111:3000::/64}"
+        - subnet: "${TURN_DOCKER_IPV6_SUBNET:-fd42:2111:3100::/64}"

@@ -8,6 +8,10 @@
 
 需要 Docker Engine、Docker Compose v2、OpenSSL、Python 3；解压和编辑配置使用 unzip、nano。IPv6-only 覆盖文件使用 Compose 的 `!override`，需要 **Compose v2.24.4 或更新版本**。
 
+本页针对 v2.1.1-preview.1。部署脚本要求 `docker compose up --help` 支持 `--wait-timeout`。请在新目录和测试主机上部署，勿把预览文件覆盖到稳定版目录。预览使用 `localaudio-ningq-preview` 项目名；与稳定版同机时，显式用不同的 `TURN_PORT`、UDP 中继范围及启用时的 `TURN_TLS_PUBLIC_PORT`，并用独立的客户端测试地址。
+
+如曾设置 `COMPOSE_PROJECT_NAME`，清除旧值或设为 `localaudio-ningq-preview`。脚本会拒绝使用其他项目名，避免影响既有部署。
+
 命令示例使用 `sudo`。以 root 登录、系统未安装 sudo 时，可直接执行去掉 `sudo` 后的命令。
 
 已安装 Docker 的服务器补齐依赖即可：
@@ -42,7 +46,7 @@ sudo docker compose version
 
 ### 1. 在本机下载和上传
 
-打开 [v2.1.0 Release](https://github.com/NingQ197/LocalAudio-NingQ/releases/tag/v2.1.0)，下载 `LocalAudio-Server.zip` 和 `SHA256SUMS.txt`，放在同一目录。
+打开 [v2.1.1-preview.1 预览下载页](https://github.com/NingQ197/LocalAudio-NingQ/releases/tag/v2.1.1-preview.1)，下载 `LocalAudio-Server.zip` 和 `SHA256SUMS.txt`，放在同一目录。
 
 本机终端执行，替换账号、地址和上传目录：
 
@@ -67,10 +71,10 @@ scp LocalAudio-Server.zip SHA256SUMS.txt 'user@[2001:db8::10]:/home/user/'
 ```sh
 sha256sum -c SHA256SUMS.txt &&
 unzip -q LocalAudio-Server.zip &&
-cd LocalAudio-Server
+cd LocalAudio-Server-2.1.1-preview.1
 ```
 
-ZIP 校验显示 `OK` 且成功进入 `LocalAudio-Server` 目录后，再继续配置。校验失败时不会执行后面的解压。包内镜像在启动前单独校验和导入。
+ZIP 校验显示 `OK` 且成功进入 `LocalAudio-Server-2.1.1-preview.1` 目录后，再继续配置。校验失败时不会执行后面的解压。包内镜像在启动前单独校验和导入。
 
 ### 3. 填写配置
 
@@ -102,13 +106,13 @@ TURN_PUBLIC_IP=你的服务器公网IPv4
 ```sh
 sha256sum -c LocalAudio-Server.tar.gz.sha256 &&
 sudo docker load -i LocalAudio-Server.tar.gz &&
-sudo docker image inspect localaudio-ningq:local &&
+sudo docker image inspect localaudio-ningq:2.1.1-preview.1 &&
 sudo sh scripts/deploy.sh --no-build &&
 sudo docker compose ps &&
 sudo cat secrets/turn-password
 ```
 
-这段命令按“镜像校验 → 导入 → 启动”执行，任何一步失败都会停止，镜像加载失败时不会继续启动。镜像标签为 `localaudio-ningq:local`，`--no-build` 使用刚才导入的镜像，不触发构建。首次启动自动生成永久密码，后续部署沿用。默认用户名为 `localaudio`，可通过 `TURN_USERNAME` 修改。
+这段命令按“镜像校验 → 导入 → 启动”执行，任何一步失败都会停止，镜像加载失败时不会继续启动。镜像标签为 `localaudio-ningq:2.1.1-preview.1`，`--no-build` 使用刚才导入的镜像，不触发构建。首次启动自动生成永久密码，后续部署沿用。默认用户名为 `localaudio`，可通过 `TURN_USERNAME` 修改。
 
 ### 5. 配置插件
 
@@ -133,13 +137,15 @@ TURN:  turn:relay.example.com:21113?transport=udp
 
 将示例域名替换成实际中继地址。自动模式优先 P2P；验收中继时选择强制中继，确认选中 `relay`，再检查视频和共享音轨。
 
+若 v2.5.5 插件在“仅中继”模式下拒绝保存空地址，请手动填写 `turn:实际主机名:21113?transport=udp` 并重新输入该地址所用的账号和密码。自动地址默认使用 UDP；需要 TCP 或 TLS 时请显式填写。更换地址后不要复用其他中继保存的凭据。
+
 ## B：从源码构建
 
 服务器需能访问 GitHub、Debian 软件源和 Docker 镜像源：
 
 ```sh
 sudo apt install -y git &&
-git clone --branch v2.1.0 --depth 1 https://github.com/NingQ197/LocalAudio-NingQ.git &&
+git clone --branch v2.1.1-preview.1 --depth 1 https://github.com/NingQ197/LocalAudio-NingQ.git &&
 cd LocalAudio-NingQ &&
 cp .env.example .env &&
 nano .env
@@ -189,7 +195,7 @@ TURN_PUBLIC_IPV6=你的服务器公网IPv6
 
 ### Docker 网络与启动
 
-`compose.ipv6.yaml` 启用容器 IPv6 网络，默认内部子网为 `fd42:2111:3000::/64`。与现有网络冲突时，可修改 `TURN_DOCKER_IPV6_SUBNET`。`TURN_RELAY_IPV6` 通常留空，自动选择容器实际 IPv6；`TURN_PUBLIC_BIND_IPV6` 默认为 `::`。
+`compose.ipv6.yaml` 启用容器 IPv6 网络，默认内部子网为 `fd42:2111:3100::/64`。与现有网络冲突时，可修改 `TURN_DOCKER_IPV6_SUBNET`。`TURN_RELAY_IPV6` 通常留空，自动选择容器实际 IPv6；`TURN_PUBLIC_BIND_IPV6` 默认为 `::`。
 
 镜像基于 coturn 4.18.0，包含支持本容器 ULA 中继互通的局部补丁，范围见[安全机制与验证](AUDIT.md#镜像和依赖)。
 
@@ -201,7 +207,7 @@ Linux 宿主必须具有正常的公网 IPv6 路由，Docker 需支持 IPv6 网�
 sudo sh scripts/deploy.sh --no-build
 ```
 
-源码构建执行 `sudo sh scripts/deploy.sh`。已有容器从 IPv4 切换 IPv6 网络模式时，可先使用旧模式对应的 Compose 文件组合执行 `down`，再运行部署脚本重建网络；现有中继连接会断开。
+源码构建执行 `sudo sh scripts/deploy.sh`。当前源码的部署脚本在需要重建 IPv6 网络时，会先用独立临时项目校验新配置和网络，不发布宿主端口。预检不通过时保留旧服务；不要提前手动 `down`。通过后才会重建，现有连接仍会断开。预检不保证公网可达，也不能替代切换后的回滚准备。
 
 手动 Compose 命令的文件组合：
 
@@ -238,6 +244,10 @@ sudo docker compose -f compose.yaml -f compose.ipv6.yaml -f compose.ipv6only.yam
 | `TURN_MEMORY_LIMIT` / `TURN_CPU_LIMIT` | `512m` / `2.0`，容器资源上限 |
 
 allocation 是协议连接资源，不等于观众数量。默认端口范围包含 41 个媒体端口，实际容量同时取决于端口、带宽、CPU、内存和客户端连接方式。
+
+**带宽预留也会限制连接数。** 对没有单独请求更小带宽的连接，coturn 4.18.0 会先按每份上限预留，余额不足时最多再分一份剩余带宽。默认总额可分 8 份 12,000,000 B/s 和 1 份 4,000,000 B/s；即使当时没在传画面，第 10 份仍可能收到 486。如果要在总额不变时给 16 份分配留足空间，可把 `TURN_MAX_BPS` 设为 `6250000`，代价是每份最高约 50 Mbit/s，而非默认 96 Mbit/s。不要直接按观众人数套用，先核对实际上行、码率和连接数。
+
+当前源码按 `TURN_CPU_LIMIT` 向上取整设置媒体工作线程（1–64），避免容器按整台宿主机的核数创建线程池。它不改变 Docker 的 CPU 配额。端口和 CPU 设置均以 Compose 最终解析值为准；非必要不要在 shell 中重复声明。
 
 ## 可选 TLS
 
@@ -281,14 +291,14 @@ turns:relay.example.com:5349?transport=tcp
 更新前记录旧镜像并保留旧部署目录：
 
 ```sh
-sudo docker image inspect localaudio-ningq:local --format '{{.Id}}' &&
-sudo docker tag localaudio-ningq:local localaudio-ningq:rollback
+sudo docker image inspect localaudio-ningq:2.1.1-preview.1 --format '{{.Id}}' &&
+sudo docker tag localaudio-ningq:2.1.1-preview.1 localaudio-ningq:preview-rollback
 ```
 
-将新包解压到新目录，迁移实例配置，再导入镜像并部署。更新会中断现有连接。回滚时使用旧目录、旧配置，并执行：
+仅更新现有**预览**实例时，先将新包解压到新目录，再按需复制该预览实例的配置，最后导入和部署。更新会中断预览连接。要卸载预览而保留稳定版，在预览目录运行 `sudo docker compose down`；双栈或 TLS 等模式须使用启动时相同的覆盖文件。稳定版目录、镜像和凭据无需改动。预览实例本身要回滚时，使用它的旧配置和目录：
 
 ```sh
-sudo docker tag localaudio-ningq:rollback localaudio-ningq:local &&
+sudo docker tag localaudio-ningq:preview-rollback localaudio-ningq:2.1.1-preview.1 &&
 sudo sh scripts/deploy.sh --no-build
 ```
 
@@ -297,3 +307,5 @@ sudo sh scripts/deploy.sh --no-build
 ## 验收
 
 先确认容器健康和配置检查通过，再从外网完成一次强制中继共享，确认视频和音轨正常。多观众、退出重入、断线恢复和错误密码拒绝也应在实际网络中检查。双栈分别验证两种地址族；IPv6-only 验证客户端实际取得并使用了 IPv6 relay 候选。
+
+当前源码的部署脚本最多等待 120 秒确认服务健康。健康探针要求本地 STUN 返回对应的回环地址，双栈需要两边都成功。失败时先看 `docker compose ps -a turn` 和服务日志；脚本不会自动恢复旧镜像或账号。

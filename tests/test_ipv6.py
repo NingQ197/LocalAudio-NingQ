@@ -57,7 +57,20 @@ class Healthcheck(unittest.TestCase):
             folder = Path(temporary)
             log = folder / 'calls'
             fake = folder / 'probe'
-            fake.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >>"$FIXTURE_LOG"\n[ "${FIXTURE_FAIL:-}" != "$3" ]\n', newline='\n')
+            fake.write_text('''#!/bin/sh
+printf "%s\\n" "$*" >>"$FIXTURE_LOG"
+case "$5" in
+  127.0.0.1) family=4;;
+  ::1) family=6;;
+  *) exit 1;;
+esac
+if [ "${FIXTURE_BAD_REPLY:-}" = "$5" ]; then
+  printf '%s\\n' "$FIXTURE_REPLY"
+  exit 0
+fi
+printf 'INFO IPv%s. UDP reflexive addr: %s:42000\\n' "$family" "$5"
+[ "${FIXTURE_FAIL:-}" != "$5" ]
+''', newline='\n')
             fake.chmod(0o755)
             script = folder / 'healthcheck.sh'
             script.write_text((ROOT / 'server/healthcheck.sh').read_text().replace('/usr/bin/turnutils_stunclient', shlex.quote(posix(fake))), newline='\n')
@@ -67,9 +80,18 @@ class Healthcheck(unittest.TestCase):
                 if log.exists(): log.unlink()
                 p = subprocess.run([SHELL, str(script)], env=env, capture_output=True, timeout=10)
                 self.assertEqual(p.returncode, 0)
-                self.assertEqual(log.read_text().splitlines(), ['-p 21113 ' + target for target in targets])
+                self.assertEqual(log.read_text().splitlines(), ['-t 1500 -p 21113 ' + target for target in targets])
                 env['FIXTURE_FAIL'] = targets[-1]
                 self.assertNotEqual(subprocess.run([SHELL, str(script)], env=env, capture_output=True, timeout=10).returncode, 0)
+                del env['FIXTURE_FAIL']
+                for target in targets:
+                    for reply in ('', 'The response is not a STUN message', 'The response is an error 400 ()',
+                                  'IPv4. UDP reflexive addr: 127.0.0.2:21113'):
+                        with self.subTest(mode=mode, target=target, reply=reply):
+                            bad = dict(env, FIXTURE_BAD_REPLY=target, FIXTURE_REPLY=reply)
+                            p = subprocess.run([SHELL, str(script)], env=bad, capture_output=True, timeout=10)
+                            self.assertNotEqual(p.returncode, 0)
+                            self.assertEqual(p.stdout + p.stderr, b'')
             env['TURN_IP_MODE'] = 'invalid'
             self.assertNotEqual(subprocess.run([SHELL, str(script)], env=env, capture_output=True, timeout=10).returncode, 0)
 

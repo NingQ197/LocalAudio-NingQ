@@ -12,11 +12,13 @@ sudo docker compose run --rm --no-deps turn --validate-only
 
 容器 `healthy` 表示本地 STUN 能响应；配置校验通过表示配置格式有效。两者都不替代公网媒体连接测试。额外启用了 TLS 或 IPv6 覆盖文件时，手动 Compose 命令需使用部署指南中对应的完整文件组合。
 
-## 486：中继分配配额已满
+## 486：中继分配配额或预留带宽已满
 
 allocation 是一份 TURN 连接资源，不等于一名观众。ICE 候选收集、重连和多名观众都会增加分配；多个客户端共用一个账号时，也共用该账号的配额。
 
 查看 `TURN_USER_QUOTA`、`TURN_TOTAL_QUOTA` 和日志，确认客户端退出后旧连接正常释放。需要扩大容量时，同时调整配额、媒体端口范围和服务器资源，再重新部署。默认 `49160–49200` 只有 41 个媒体端口；仅提高配额不会增加端口或带宽。486 与永久账号的有效期无关。
+
+如果看似还有配额却收到 486，核对 `TURN_BPS_CAPACITY` 和 `TURN_MAX_BPS`。默认值下，无额外带宽请求的客户端可拿到 8 份完整预留和 1 份余量，第 10 份就可能失败。释放后恢复不是即时的；等待服务端回收后再试，不要连续重连。调参取舍见[部署指南](DEPLOYMENT.md#常用参数)。
 
 ## STUN 正常，但没有画面
 
@@ -60,11 +62,11 @@ turns:relay.example.com:5349?transport=tcp
 
 ## 更新后账号变化或镜像找不到
 
-原账号由 `.env` 与 `secrets/turn-password` 共同保存。恢复这两项后重新部署即可沿用原账号。`--no-build` 要求本机已有 `localaudio-ningq:local` 镜像；镜像缺失时，在解压后的发行包目录执行：
+原账号由 `.env` 与 `secrets/turn-password` 共同保存。恢复这两项后重新部署即可沿用原账号。`--no-build` 要求本机已有 `localaudio-ningq:2.1.1-preview.1` 镜像；镜像缺失时，在解压后的发行包目录执行：
 
 ```sh
 sha256sum -c LocalAudio-Server.tar.gz.sha256 &&
 sudo docker load -i LocalAudio-Server.tar.gz &&
-sudo docker image inspect localaudio-ningq:local &&
+sudo docker image inspect localaudio-ningq:2.1.1-preview.1 &&
 sudo sh scripts/deploy.sh --no-build
 ```

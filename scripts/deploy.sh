@@ -15,6 +15,12 @@ command -v docker >/dev/null 2>&1 || fail 'Docker is required'
 command -v openssl >/dev/null 2>&1 || fail 'OpenSSL is required'
 command -v python3 >/dev/null 2>&1 || fail 'Python 3 is required to read resolved Compose configuration safely'
 docker compose version >/dev/null
+docker compose up --help | grep -q -- '--wait-timeout' || fail 'Docker Compose with up --wait-timeout is required; update Compose before deployment'
+if [ "$build_image" = 0 ]; then
+  # Compose run can try a build for a missing local image. An explicit
+  # offline request must fail before touching credentials or a live relay.
+  docker image inspect localaudio-ningq:2.1.1-preview.1 >/dev/null 2>&1 || fail 'Load localaudio-ningq:2.1.1-preview.1 before using --no-build'
+fi
 [ ! -L .env ] || fail '.env must be a regular local file'
 if [ ! -f .env ]; then
   cp .env.example .env
@@ -51,7 +57,10 @@ docker compose -f compose.yaml config --quiet
 # quoted dotenv values and environment overrides consistently with deployment.
 settings=$(docker compose -f compose.yaml config --format json | python3 -c '
 import json,sys
-env=json.load(sys.stdin)["services"]["turn"]["environment"]
+plan=json.load(sys.stdin)
+if plan.get("name")!="localaudio-ningq-preview":
+    raise SystemExit("Preview refuses to modify a different Compose project; use localaudio-ningq-preview")
+env=plan["services"]["turn"]["environment"]
 tls=str(env.get("TURN_TLS_ENABLE","0"))
 mode=str(env.get("TURN_IP_MODE","ipv4"))
 if tls not in ("0","1"): raise SystemExit("TURN_TLS_ENABLE must be 0 or 1")
@@ -113,6 +122,17 @@ for identifier in current.get("Containers",{}):
 print(name)
 ')
   if [ -n "$network_recreate" ]; then
+    # Validate the image, credentials, certificates and new IPv6 network
+    # before stopping the working IPv4/dual relay. A one-off run publishes
+    # no host ports, and the unique project owns only its temporary network.
+    preflight="localaudio-preflight-$(openssl rand -hex 12)"
+    trap 'docker compose -p "$preflight" "$@" down >/dev/null 2>&1 || :' EXIT
+    trap 'exit 130' HUP INT TERM
+    result=0
+    docker compose -p "$preflight" "$@" run --rm --no-deps turn --validate-only || result=$?
+    docker compose -p "$preflight" "$@" down
+    trap - EXIT HUP INT TERM
+    [ "$result" -eq 0 ] || fail 'IPv6 preflight failed; existing relay left running'
     printf 'Recreating this relay project network for IPv6; current relay connections will disconnect.\n'
     docker compose "$@" stop turn
     docker compose "$@" rm -f turn
@@ -120,6 +140,9 @@ print(name)
   fi
 fi
 docker compose "$@" run --rm --no-deps turn --validate-only
-docker compose "$@" up -d --no-build --force-recreate turn
+if ! docker compose "$@" up -d --no-build --force-recreate --wait --wait-timeout 120 turn; then
+  docker compose "$@" ps -a turn >&2 || :
+  fail 'Relay startup failed or health was not confirmed within 120s; inspect service status and logs before retrying'
+fi
 docker compose "$@" ps turn
-printf 'Relay deployed. Configure the same account in your clients.\n'
+printf 'Relay deployed; local health check passed. Verify media via forced relay in your clients.\n'

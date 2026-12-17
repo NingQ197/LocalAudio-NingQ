@@ -40,6 +40,31 @@ class Entrypoint(unittest.TestCase):
         text=(self.runtime/'turnserver.conf').read_text();self.assertIn('lt-cred-mech\n',text);self.assertIn('user=fixture:'+self.password,text);self.assertNotIn('\nno-auth\n',text);self.assertNotIn('userdb=',text)
     def test_file_password(self):
         f=self.root/'credential';f.write_text(self.password+'\n');p=self.run_script({'TURN_PASSWORD':None,'TURN_PASSWORD_FILE':posix(f)});self.assertEqual(p.returncode,0,p.stderr)
+
+    def test_relay_pool_tracks_cpu_quota_not_host_cpu_count(self):
+        for value, workers in ((None, 2), ('0.50', 1), ('1', 1), ('1.01', 2), ('4.5', 5), ('128', 64)):
+            with self.subTest(value=value):
+                p = self.run_script({'TURN_CPU_LIMIT': value})
+                self.assertEqual(p.returncode, 0, p.stderr)
+                config = (self.runtime / 'turnserver.conf').read_text()
+                self.assertIn(f'cpus={workers}\nrelay-threads={workers}\n', config)
+        for value in ('0', '0.0', '1..2', '-1', '1e3', '1\ninvalid'):
+            with self.subTest(value=value):
+                self.assertEqual(self.run_script({'TURN_CPU_LIMIT': value}).returncode, 64)
+
+    def test_reservations_are_reported_without_altering_bandwidth_caps(self):
+        p = self.run_script()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('8 full reservations at 12000000 B/s, 4000000 B/s left over', p.stdout)
+        self.assertNotIn(self.password, p.stdout + p.stderr)
+        p = self.run_script({'TURN_MAX_BPS': '6250000'})
+        self.assertIn('16 full reservations at 6250000 B/s, 0 B/s left over', p.stdout)
+
+    def test_tls_public_port_conflict_is_rejected_before_cert_check(self):
+        for port in ('21113', '0', '65536', 'abc'):
+            p = self.run_script({'TURN_TLS_ENABLE': '1', 'TURN_TLS_PUBLIC_PORT': port})
+            self.assertEqual(p.returncode, 64)
+            self.assertIn('TURN_TLS_PUBLIC_PORT', p.stderr)
     def test_rejects_invalid_inputs(self):
         cases=[{'TURN_PASSWORD':None},{'TURN_PASSWORD':'x'*40},{'TURN_PASSWORD':None,'TURN_PASSWORD_FILE':posix(self.root)},{'TURN_PASSWORD':self.password+'\nno-auth'}, {'TURN_AUTH_MODE':'anonymous'}, {'TURN_USERNAME':'x:password'}, {'TURN_USERNAME':'x\nno-auth'}, {'TURN_REALM':'x\nno-auth'}, {'TURN_REALM':'bad..realm'}, {'TURN_PUBLIC_IP':'127.0.0.1'}, {'TURN_PUBLIC_IP':'.'.join(map(str,(192,88,99,1)))}, {'TURN_PUBLIC_IP':'203.0.113.10'}, {'TURN_PUBLIC_IP':'01.2.3.4'}, {'TURN_PUBLIC_IP':self.env['TURN_PUBLIC_IP']+'\nno-auth'}, {'TURN_PORT':'021113'}, {'TURN_PORT':'65536'}, {'TURN_PORT':'49161'}, {'TURN_TLS_PORT':'49161'}, {'TURN_MIN_PORT':'50000','TURN_MAX_PORT':'40000'}, {'TURN_USER_QUOTA':'0'}, {'TURN_TOTAL_QUOTA':'-1'}, {'TURN_RELAY_IP':'10.99.98.97'}, {'TURN_TLS_ENABLE':'maybe'}, {'TURN_TLS_ENABLE':'1'}, {'TURN_SHARED_SECRET':secrets.token_urlsafe(40)}]
         for changes in cases:
@@ -65,6 +90,7 @@ class Entrypoint(unittest.TestCase):
         cert,key=self.tls_fixture('valid');_,other=self.tls_fixture('other')
         values={'TURN_TLS_ENABLE':'1','TURN_TLS_CERT_FILE':posix(cert),'TURN_TLS_KEY_FILE':posix(key)}
         p=self.run_script(values);self.assertEqual(p.returncode,0,p.stderr)
+        self.assertEqual(self.run_script(dict(values, TURN_TLS_PUBLIC_PORT='443')).returncode, 0)
         self.assertNotIn(self.password,p.stdout+p.stderr)
         self.assertFalse((self.runtime/'key-public.der').exists())
         values['TURN_TLS_KEY_FILE']=posix(other)

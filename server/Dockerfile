@@ -40,6 +40,9 @@ RUN for tool in sh hostname awk mkdir chmod head cat fold sort wc id rm cmp grep
  && chmod 0555 /opt/ts3-relay/entrypoint.sh /opt/ts3-relay/healthcheck.sh \
  && chmod 0444 /opt/ts3-relay/denied-peers.conf /opt/ts3-relay/ipv6.awk /opt/ts3-relay/THIRD_PARTY_NOTICES.txt \
  && find /usr -xdev -perm /6000 -exec chmod a-s {} +
+LABEL org.opencontainers.image.title="LocalAudio Server (Preview)" \
+      org.opencontainers.image.version="2.1.1-preview.1" \
+      org.opencontainers.image.source="https://github.com/NingQ197/LocalAudio-NingQ"
 USER 65534:65534
 WORKDIR /tmp
 EXPOSE 21113/tcp 21113/udp 5349/tcp 49160-49200/udp

@@ -1,9 +1,12 @@
 """Check the offline package boundary and nested image checksum."""
 import hashlib
+import io
+import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -50,6 +53,38 @@ class OfflinePackage(unittest.TestCase):
             self.assertFalse(any(name.endswith('/.env') for name in bundle.namelist()))
             self.assertEqual(bundle.read('LocalAudio-Server/LocalAudio-Server.tar.gz'), self.image.read_bytes())
             self.assertEqual(bundle.read('LocalAudio-Server/LocalAudio-Server.tar.gz.sha256').decode(), hashlib.sha256(self.image.read_bytes()).hexdigest() + '  LocalAudio-Server.tar.gz\n')
+
+    def preview_image(self, tags, arch="amd64", label="2.1.1-preview.1"):
+        (self.source / "VERSION").write_text("2.1.1-preview.1\n")
+        config = json.dumps({"os": "linux", "architecture": arch,
+                             "config": {"Labels": {"org.opencontainers.image.version": label}}}).encode()
+        cfgname = hashlib.sha256(config).hexdigest() + ".json"
+        manifest = json.dumps([{"Config": cfgname, "RepoTags": tags, "Layers": []}]).encode()
+        with tarfile.open(self.image, "w:gz") as archive:
+            for name, data in ((cfgname, config), ("manifest.json", manifest)):
+                item = tarfile.TarInfo(name)
+                item.size = len(data)
+                archive.addfile(item, io.BytesIO(data))
+
+    def test_preview_package_uses_versioned_directory(self):
+        self.preview_image(["localaudio-ningq:2.1.1-preview.1"])
+        package_release.package(self.image, self.output)
+        with zipfile.ZipFile(self.output / "LocalAudio-Server.zip") as bundle:
+            self.assertEqual(bundle.read("LocalAudio-Server-2.1.1-preview.1/VERSION"),
+                             b"2.1.1-preview.1\n")
+            self.assertIn("LocalAudio-Server-2.1.1-preview.1/LocalAudio-Server.tar.gz", bundle.namelist())
+
+    def test_preview_rejects_stable_tag_arm_image_or_wrong_version(self):
+        version_tag = "localaudio-ningq:2.1.1-preview.1"
+        for tags, arch, label, error in (
+            (["localaudio-ningq:local", version_tag], "amd64", "2.1.1-preview.1", "must contain only"),
+            ([version_tag], "arm64", "2.1.1-preview.1", "Linux amd64"),
+            ([version_tag], "amd64", "2.1.0", "version differ"),
+        ):
+            with self.subTest(tags=tags, arch=arch, label=label):
+                self.preview_image(tags, arch, label)
+                with self.assertRaisesRegex(ValueError, error):
+                    package_release.package(self.image, self.output)
 
     def test_tracked_private_runtime_is_rejected(self):
         (self.source / '.env').write_text('synthetic-private-runtime-setting\n')

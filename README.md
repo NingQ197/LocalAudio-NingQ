@@ -9,11 +9,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/NingQ197/LocalAudio-NingQ/releases/tag/v2.1.0">下载服务端</a>
+  <a href="https://github.com/NingQ197/LocalAudio-NingQ/releases/tag/v2.1.1-preview.1">下载预览版</a>
   &nbsp;·&nbsp; <a href="docs/DEPLOYMENT.md">Linux 部署</a>
   &nbsp;·&nbsp; <a href="docs/TROUBLESHOOTING.md">常见问题</a>
   &nbsp;·&nbsp; <a href="https://github.com/NingQ197/LocalAudio-Plugin">LocalAudio 插件</a>
 </p>
+
+> **v2.1.1-preview.1 预览分支**：稳定版仍是 [v2.1.0](https://github.com/NingQ197/LocalAudio-NingQ/releases/tag/v2.1.0)。预览使用不同的镜像、解压目录和 Compose 项目，不会自动迁移稳定服务。请用测试服务器；如在同机运行，要显式避开稳定服务已占用的入口、TLS 和 UDP 中继端口。
 
 ## 功能
 
@@ -33,7 +35,7 @@ LocalAudio-NingQ 是 [LocalAudio 插件](https://github.com/NingQ197/LocalAudio-
 
 ### 1. 下载并上传
 
-在本机打开 [v2.1.0 下载页](https://github.com/NingQ197/LocalAudio-NingQ/releases/tag/v2.1.0)，下载这两个附件：
+在本机打开 [v2.1.1-preview.1 预览下载页](https://github.com/NingQ197/LocalAudio-NingQ/releases/tag/v2.1.1-preview.1)，下载这两个附件：
 
 - `LocalAudio-Server.zip`：Docker 镜像、配置、脚本和源码。
 - `SHA256SUMS.txt`：安装包校验文件。
@@ -53,7 +55,7 @@ scp LocalAudio-Server.zip SHA256SUMS.txt user@your-server:/home/user/
 ```sh
 sha256sum -c SHA256SUMS.txt &&
 unzip -q LocalAudio-Server.zip &&
-cd LocalAudio-Server &&
+cd LocalAudio-Server-2.1.1-preview.1 &&
 cp .env.example .env &&
 nano .env
 ```
@@ -118,7 +120,7 @@ TURN:  turn:relay.example.com:21113?transport=udp
 需要服务器能够下载 GitHub 源码和镜像构建依赖：
 
 ```sh
-git clone --branch v2.1.0 --depth 1 https://github.com/NingQ197/LocalAudio-NingQ.git &&
+git clone --branch v2.1.1-preview.1 --depth 1 https://github.com/NingQ197/LocalAudio-NingQ.git &&
 cd LocalAudio-NingQ &&
 cp .env.example .env &&
 nano .env &&
