@@ -24,6 +24,14 @@ class PublishBoundary(unittest.TestCase):
         check.ROOT = self.root
         self.addCleanup(setattr, check, 'ROOT', self.previous)
 
+    def test_sq_runtime_is_blocked_even_if_tracked(self):
+        for name in ("sq-current/issuer/query.json","sq-backup-a/issuer/master",
+                     "accounts/turndb","enrollment-secrets/query-password","relay.env"):
+            path=self.root/name
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(b"fixture")
+            self.assertIn("private_sq_file",check.findings(path))
+
     def test_untracked_sensitive_file_is_not_hidden_by_existing_index(self):
         file = self.root / 'accidental.txt'
         file.write_text('-' * 5 + 'BEGIN PRIVATE KEY' + '-' * 5 + '\nsynthetic fixture\n')

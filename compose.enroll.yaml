@@ -1,0 +1,30 @@
+services:
+  turn:
+    build:
+      context: ./server
+      dockerfile: Dockerfile.enroll
+    image: localaudio-turn:personal-1
+    environment:
+      TURN_ENROLL: "1"
+    volumes:
+      - ./accounts:/data
+  issuer:
+    build: ./issuer
+    image: localaudio-issuer:personal-1
+    network_mode: host
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 40
+    mem_limit: 128m
+    environment:
+      TURN_REALM: "${TURN_REALM:?required}"
+      TS_QUERY_USER: "${TS_QUERY_USER:?required}"
+      TS_QUERY_HOST: "${TS_QUERY_HOST:-127.0.0.1}"
+      TS_QUERY_PORT: "${TS_QUERY_PORT:-10011}"
+      TS_SERVER_ID: "${TS_SERVER_ID:-1}"
+    volumes:
+      - ./accounts:/data
+      - ./enrollment-secrets:/issuer:ro

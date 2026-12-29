@@ -27,6 +27,10 @@ def paths():
 def findings(path):
     relative=path.relative_to(ROOT);name=relative.as_posix();problems=[]
     if any(part in {'secrets','certs','logs','backups','artifacts','__pycache__'} for part in relative.parts):problems.append('runtime_directory')
+    if any(p in {'accounts','enrollment-secrets','sq-current'} or p.startswith(('sq-backup-','.sq-stage-')) for p in relative.parts):
+        problems.append('private_sq_directory')
+    if path.name in {'query.json','query-password','turn-password','master','turndb','relay.env'}:
+        problems.append('private_sq_file')
     if path.name.startswith('.env') and path.name!='.env.example':problems.append('private_environment_file')
     if path.suffix.lower() in FORBIDDEN_SUFFIXES:problems.append('runtime_or_binary_file')
     if not path.is_file():

@@ -24,3 +24,12 @@ __pycache__/
 Thumbs.db
 image-scan.json
 LocalAudio-Server.tar.gz.sha256
+/accounts/
+/enrollment-secrets/
+/sq-current/
+/sq-backup-*/
+/.sq-stage-*/
+/.sq.lock
+/relay.env
+/rootfs/
+/debs/

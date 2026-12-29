@@ -1,5 +1,7 @@
 # Linux 部署指南
 
+> 本页适用于经典 Compose 部署。使用 v2.2.0 SQ 离线包请查看 [SQ 部署指南](../offline/README.md)。
+
 [返回首页](../README.md) · [常见问题](TROUBLESHOOTING.md)
 
 支持 Debian 12 / 13 等 Linux 系统，使用常规 rootful Docker Engine。发行包镜像为 **linux/amd64**；其他架构可选择源码构建。默认 IPv4，也可使用双栈或 IPv6-only。

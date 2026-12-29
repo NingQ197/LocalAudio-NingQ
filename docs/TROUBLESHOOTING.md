@@ -1,5 +1,7 @@
 # 常见问题
 
+> 本页适用于经典 Compose 部署。使用 v2.2.0 SQ 离线包请查看 [SQ 部署指南](../offline/README.md)。
+
 [返回首页](../README.md) · [部署指南](DEPLOYMENT.md)
 
 ## 先查看状态

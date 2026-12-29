@@ -17,12 +17,19 @@ jobs:
         run: |
           python3 tools/check_publish.py
           for script in server/entrypoint.sh server/healthcheck.sh scripts/deploy.sh; do sh -n "$script"; done
+      - name: Check SQ deployment scripts and dependencies
+        run: |
+          bash -n offline/install.sh
+          bash -n offline/rootfs.sh
+          bash -n offline/image.sh
+          python3 -c "import cryptography" || python3 -m pip install cryptography
       - name: Test configuration validation
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: Validate Compose definitions
         run: |
           cp .env.example .env
           docker compose config --quiet
+          TS_QUERY_USER=fixture docker compose -f compose.yaml -f compose.enroll.yaml config --quiet
           docker compose -f compose.yaml -f compose.tls.yaml config --quiet
           docker compose -f compose.yaml -f compose.ipv6.yaml config --quiet
           docker compose -f compose.yaml -f compose.ipv6.yaml -f compose.tls.yaml -f compose.tls.ipv6.yaml config --quiet
@@ -99,6 +106,11 @@ jobs:
           version=$(cat VERSION)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag="v$version"
+          # SQ releases ship a separately tested two-service archive.
+          if [ -f "offline/$tag.sha256" ]; then
+            echo "SQ package tracked for $tag. Keep the classic Compose ZIP as a CI artifact."
+            exit 0
+          fi
           cd artifacts/release
           sha256sum -c SHA256SUMS.txt
           cd ../..
